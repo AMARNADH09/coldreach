@@ -1,0 +1,162 @@
+// Prisma Schema for Cold Email Automation System
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User account for the system
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  campaigns Campaign[]
+  templates Template[]
+  contacts  Contact[]
+}
+
+// Email campaign grouping
+model Campaign {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  status      String   @default("DRAFT")
+  targetRole  String?
+
+  // Follow-up settings
+  followUpEnabled   Boolean @default(true)
+  followUpDays      Int     @default(3)
+  maxFollowUps      Int     @default(3)
+
+  // Rate limiting
+  emailsPerHour     Int     @default(50)
+  delayMinSeconds   Int     @default(30)
+  delayMaxSeconds   Int     @default(90)
+
+  // Schedule
+  scheduledAt       DateTime?
+  startedAt         DateTime?
+  completedAt       DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+
+  templateId String?
+  template   Template? @relation(fields: [templateId], references: [id])
+
+  emails    Email[]
+}
+
+// Email templates
+model Template {
+  id       String @id @default(uuid())
+  name     String
+  subject  String
+  bodyHtml String
+  bodyText String
+  role     String
+
+  // Follow-up templates
+  followUp1Subject String?
+  followUp1Body    String?
+  followUp2Subject String?
+  followUp2Body    String?
+  followUp3Subject String?
+  followUp3Body    String?
+
+  isDefault Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+
+  campaigns Campaign[]
+}
+
+// Contact (recipient) records
+model Contact {
+  id        String  @id @default(uuid())
+  email     String
+  name      String?
+  company   String?
+  role      String?
+  linkedin  String?
+  notes     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+
+  emails    Email[]
+
+  @@unique([email, userId])
+}
+
+// Individual email records
+model Email {
+  id          String  @id @default(uuid())
+  status      String  @default("PENDING")
+  type        String  @default("INITIAL")
+
+  // Rendered content
+  subject     String
+  bodyHtml    String
+  bodyText    String
+
+  // Tracking
+  messageId   String?  @unique
+  trackingId  String   @unique @default(uuid())
+
+  // Timestamps
+  scheduledAt DateTime?
+  sentAt      DateTime?
+  deliveredAt DateTime?
+  openedAt    DateTime?
+  repliedAt   DateTime?
+  bouncedAt   DateTime?
+
+  // Follow-up tracking
+  followUpNumber Int      @default(0)
+  nextFollowUpAt DateTime?
+
+  // Error handling
+  errorMessage String?
+  retryCount   Int        @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  contactId  String
+  contact    Contact  @relation(fields: [contactId], references: [id])
+
+  // Email events for detailed tracking
+  events     EmailEvent[]
+}
+
+// Detailed email event log
+model EmailEvent {
+  id        String   @id @default(uuid())
+  type      String
+  metadata  String?
+  timestamp DateTime @default(now())
+
+  emailId   String
+  email     Email    @relation(fields: [emailId], references: [id], onDelete: Cascade)
+}
